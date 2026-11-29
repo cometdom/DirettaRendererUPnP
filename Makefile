@@ -511,7 +511,7 @@ endif
 OBJECTS = $(SOURCES:$(SRCDIR)/%.cpp=$(OBJDIR)/%.o)
 C_OBJECTS = $(C_SOURCES:$(SRCDIR)/%.c=$(OBJDIR)/%.o)
 C_DEPENDS = $(C_OBJECTS:.o=.d)
-DEPENDS = $(OBJECTS:.o=.d) $(C_DEPENDS) $(OBJDIR)/test_decode.d
+DEPENDS = $(OBJECTS:.o=.d) $(C_DEPENDS) $(OBJDIR)/test_decode.d $(OBJDIR)/preload_stop.d
 
 TARGET = $(BINDIR)/DirettaRendererUPnP
 
@@ -519,7 +519,7 @@ TARGET = $(BINDIR)/DirettaRendererUPnP
 # Build Rules
 # ============================================
 
-.PHONY: all clean info show-arch list-variants test test-decode
+.PHONY: all clean info show-arch list-variants test test-decode test-preload-stop
 
 all: $(TARGET)
 	@echo ""
@@ -583,6 +583,19 @@ TEST_DECODE_TARGET = $(BINDIR)/test_decode
 test-decode: $(OBJDIR)/AudioEngine.o $(OBJDIR)/PrefetchReader.o $(C_OBJECTS) $(OBJDIR)/test_decode.o | $(BINDIR)
 	$(CXX) $(CXXFLAGS) $(LDFLAGS) $(OBJDIR)/test_decode.o $(OBJDIR)/AudioEngine.o $(OBJDIR)/PrefetchReader.o $(C_OBJECTS) \
 	    $(FFMPEG_LDFLAGS) -lavformat -lavcodec -lavutil -lswresample -pthread -o $(TEST_DECODE_TARGET)
+
+# Regression driver for PR #101 (kstirman): reproduces a next-track preload
+# stalled on a withheld HTTP body, then exercises Stop/EOF against it.
+#   make test-preload-stop
+#   cd /tmp/empty-dir && python3 <repo>/tests/preload_stop.py <driver> 12 [--deliver]
+$(OBJDIR)/preload_stop.o: tests/preload_stop.cpp | $(OBJDIR)
+	@echo "Compiling $<..."
+	$(CXX) $(CXXFLAGS) $(INCLUDES) -MMD -MP -c $< -o $@
+
+TEST_PRELOAD_STOP_TARGET = $(BINDIR)/preload_stop
+test-preload-stop: $(OBJDIR)/AudioEngine.o $(OBJDIR)/PrefetchReader.o $(C_OBJECTS) $(OBJDIR)/preload_stop.o | $(BINDIR)
+	$(CXX) $(CXXFLAGS) $(LDFLAGS) $(OBJDIR)/preload_stop.o $(OBJDIR)/AudioEngine.o $(OBJDIR)/PrefetchReader.o $(C_OBJECTS) \
+	    $(FFMPEG_LDFLAGS) -lavformat -lavcodec -lavutil -lswresample -pthread -o $(TEST_PRELOAD_STOP_TARGET)
 
 # ============================================
 # Architecture Information

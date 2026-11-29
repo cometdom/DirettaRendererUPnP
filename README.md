@@ -1,4 +1,4 @@
-# Diretta UPnP Renderer v2.5.28
+# Diretta UPnP Renderer v2.5.29
 
 **The world's first native UPnP/DLNA renderer with Diretta protocol support - Low-Latency Edition**
 
@@ -8,18 +8,18 @@
 
 ---
 
-![Version](https://img.shields.io/badge/version-2.5.28-blue.svg)
+![Version](https://img.shields.io/badge/version-2.5.29-blue.svg)
 ![Low Latency](https://img.shields.io/badge/Latency-Low-green.svg)
 ![SDK](https://img.shields.io/badge/SDK-DIRETTA::Sync-orange.svg)
 ![Audirvana](https://img.shields.io/badge/Audirvana-Compatible-green.svg)
 
 ---
 
-## What's New in v2.5.28
+## What's New in v2.5.29
 
-**Fix: the end of a track was cut off when the next track had a different format** (e.g. 192 kHz followed by 44.1 kHz, or PCM followed by DSD).
+**Fix: `Stop` could hang for up to ~28 seconds if the next track's gapless preload was stalled** (PR #101, kstirman — reported against an Audirvāna relay).
 
-- On a gapless format change, the renderer switched to the new format as soon as the previous track was decoded, discarding what it still had buffered — a fraction of a second for local files, up to about 2 s for streaming services. It now lets the previous track play to its end before switching.
+- A stalled network read while quietly preloading the next track for gapless playback had nothing to interrupt it, so `Stop` had to wait it out. `Stop` and a URI change now cancel a stuck preload immediately instead of waiting.
 
 See [CHANGELOG.md](CHANGELOG.md) for details.
 
@@ -27,6 +27,7 @@ See [CHANGELOG.md](CHANGELOG.md) for details.
 
 | Version | Highlights |
 |---------|-----------|
+| **v2.5.28** | Fix: the end of a track was cut off when the next track had a different format |
 | **v2.5.27** | Fix: core dump on Diretta Host SDK 160 during close/shutdown (SwissMountainsBear/Pierre) |
 | **v2.5.26** | New `varpriotime` transfer mode (PR #100, Koala887/Daniel) — minimum SDK raised to 155 |
 | **v2.5.25** | Diretta Host SDK 157 support |

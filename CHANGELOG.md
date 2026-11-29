@@ -1,5 +1,10 @@
 # Changelog
 
+## [2.5.29] - 2026-11-29
+
+### Fixed
+- **`Stop` could wait up to ~28 seconds for a stalled next-track preload** (PR #101, kstirman — reported against an Audirvāna relay). `preloadNextTrack()`'s `decoder->open()` blocks on FFmpeg I/O with no way to interrupt it except its own stall timeout; `Stop` and a URI change had no way to cut that short. `AudioDecoder::open()` gained an optional cancellation token (`std::shared_ptr<const std::atomic<bool>>`), checked first in the FFmpeg interrupt callback; `Stop`/`setCurrentURI()` flip it via a `std::weak_ptr` the instant they run, aborting a blocked `open()` almost immediately instead of waiting out FFmpeg's own timeout. The preload thread itself moved from a raw `std::thread` + atomic-bool flag to a `std::shared_future` (`std::async`), so `Stop` and the EOF path can each independently wait for the same in-flight preload without racing to join the same `std::thread` object. A new `m_trackRevision` counter (protected by `m_mutex`) closes a related, previously-latent gap: after waiting for a preload across an unlocked window during EOF handling, `process()` now re-validates that the engine is still `PLAYING` and the track hasn't changed before using the result — the old code had no such re-check. New regression driver (`tests/preload_stop.cpp`/`.py`, `make test-preload-stop`): a loopback HTTP fixture that sends headers and withholds (or releases just before `Stop`) the body. Verified: reproduced the original hang on `main` directly (stalls past the test harness's own 3 s timeout, consistent with the reported ~28 s); the fix passes 12/12 on both the withheld-body stall scenario (`Stop` completing in 16-92 ms) and the body-released-just-before-`Stop` race scenario. Lock ordering (`m_mutex` → `m_preloadMutex`, never reversed) traced through every call site to rule out a new deadlock; `make test` 37/0. Not yet confirmed against a real Audirvāna relay — the author's own report and regression fixture are the closest available reproduction.
+
 ## [2.5.28] - 2026-11-23
 
 ### Fixed
