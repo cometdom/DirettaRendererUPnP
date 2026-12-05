@@ -114,7 +114,12 @@ calculate_cpu_allocation() {
         # Find sibling of CPU 0
         local sibling_file="/sys/devices/system/cpu/cpu0/topology/thread_siblings_list"
         if [[ -f "$sibling_file" ]]; then
-            HOUSEKEEPING_CPUS=$(cat "$sibling_file")
+            # The kernel writes this list either as "0,8" or, when the two
+            # threads are numbered next to each other, as a range ("0-1").
+            # Expand it: the matching below only understands commas.
+            local -a siblings
+            read -r -a siblings <<< "$(expand_cpu_list "$(cat "$sibling_file")")"
+            HOUSEKEEPING_CPUS=$(IFS=,; echo "${siblings[*]}")
         else
             # Fallback: assume sibling is at PHYSICAL_CORES offset
             HOUSEKEEPING_CPUS="0,$PHYSICAL_CORES"

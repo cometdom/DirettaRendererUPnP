@@ -1,5 +1,10 @@
 # Changelog
 
+## [Unreleased]
+
+### Fixed
+- **CPU tuner isolating every core on SMT machines with adjacent sibling threads.** When `thread_siblings_list` of CPU 0 is written as a range (`0-1`), `calculate_cpu_allocation()` failed to exclude those threads, so `isolcpus` covered the whole machine (`isolcpus=0-15 irqaffinity=0-1` on 8 cores / 16 threads). Machines reporting `0,8`-style lists were not affected. Machines already tuned with the wrong list: run `sudo ./diretta-renderer-tuner.sh revert`, then `apply`, then reboot. Reported by Bertrand (renesenses). New check: `tests/tuner_cpu_allocation.sh`.
+
 ## [2.5.29] - 2026-11-29
 
 ### Fixed
