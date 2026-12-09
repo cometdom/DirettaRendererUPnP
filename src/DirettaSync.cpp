@@ -1641,10 +1641,25 @@ void DirettaSync::pausePlayback() {
     std::lock_guard<std::recursive_mutex> lifecycleLock(m_lifecycleMutex);
     if (!m_playing || m_paused) return;
 
-    playOutShutdownSilence(m_isDsdMode.load(std::memory_order_acquire) ? 30 : 10, 80);
+    // Fade out (PCM), then hold silence and stop the SDK — but KEEP the ring:
+    // it holds the music right after the pause point, and resume must start
+    // from there. Dropping it here (and again in resumePlayback) skipped
+    // forward by the buffered audio on every pause (v2.5.31, same fix as
+    // slim2diretta v1.4.37, reported there by Viking). m_paused is set as soon
+    // as the worker is on silence: getNewStream() then holds silence without
+    // popping, so a late callback before stop() takes effect can no longer
+    // replay music at full level (the reason the ring used to be dropped).
+    requestShutdownSilence(m_isDsdMode.load(std::memory_order_acquire) ? 30 : 10);
+    const int requested = m_silenceBuffersRemaining.load(std::memory_order_acquire);
+    auto start = std::chrono::steady_clock::now();
+    while (m_silenceBuffersRemaining.load(std::memory_order_acquire) >= requested &&
+           std::chrono::steady_clock::now() - start < std::chrono::milliseconds(80)) {
+        std::this_thread::yield();
+    }
+    m_paused = true;
+    m_silenceBuffersRemaining = 0;
 
     stop();
-    m_paused = true;
 }
 
 // Empty the ring and restart the prefill for a same-format restart (seek,
@@ -1660,7 +1675,20 @@ void DirettaSync::resetRingForRestart() {
 
 void DirettaSync::flushForSeek() {
     std::lock_guard<std::recursive_mutex> lifecycleLock(m_lifecycleMutex);
-    if (!m_playing || m_paused || !m_open) return;
+    if (!m_playing || !m_open) return;
+
+    // Seek while paused: the ring is kept across a pause (v2.5.31), so drop the
+    // old position now — the SDK is stopped, no fade needed — or resume would
+    // play it before the new one.
+    if (m_paused) {
+        std::lock_guard<std::mutex> lock(m_configMutex);
+        ReconfigureGuard guard(*this);
+        resetRingForRestart();
+        m_rebuffering.store(false, std::memory_order_relaxed);
+        m_postReconnectRebuffering.store(false, std::memory_order_relaxed);
+        LOG_INFO("[DirettaSync] Seek while paused: buffered audio dropped");
+        return;
+    }
 
     size_t dropped = m_ringBuffer.getAvailable();
 
@@ -1700,15 +1728,18 @@ void DirettaSync::resumePlayback() {
     m_stopRequested = false;
     m_silenceBuffersRemaining = 0;
 
-    // Clear stale buffer data and require fresh prefill
-    resetRingForRestart();
+    // Keep the ring (it holds the music from the pause point on, see
+    // pausePlayback). Only re-arm the prefill if it no longer covers it.
+    if (m_ringBuffer.getAvailable() < m_prefillTarget) {
+        m_prefillComplete = false;
+    }
     m_fadeInRequest.store(FADE_ARM, std::memory_order_release);  // resumes in the middle of the music
 
     play();
-    m_paused = false;
+    m_paused = false;     // getNewStream() holds silence until this is cleared
     m_playing = true;
 
-    DIRETTA_LOG("Resumed - buffer cleared, waiting for prefill");
+    DIRETTA_LOG("Resumed from the pause point");
 }
 
 void DirettaSync::sendPreTransitionSilence() {
@@ -2053,6 +2084,15 @@ bool DirettaSync::getNewStream(diretta_stream& baseStream) {
 
     bool currentIsDsd = m_cachedConsumerIsDsd;
     size_t currentRingSize = m_ringBuffer.size();
+
+    // Pause hold (v2.5.31): the ring is kept across a pause, so nothing may be
+    // popped while paused — between the end of the pause fade-out and stop(),
+    // and between play() and resumePlayback() clearing m_paused.
+    if (m_paused.load(std::memory_order_acquire)) {
+        fillSilence(dest, currentBytesPerBuffer);
+        m_workerActive.store(false, std::memory_order_release);
+        return true;
+    }
 
     // Shutdown silence
     int silenceRemaining = m_silenceBuffersRemaining.load(std::memory_order_acquire);

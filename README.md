@@ -1,4 +1,4 @@
-# Diretta UPnP Renderer v2.5.30
+# Diretta UPnP Renderer v2.5.31
 
 **The world's first native UPnP/DLNA renderer with Diretta protocol support - Low-Latency Edition**
 
@@ -8,18 +8,18 @@
 
 ---
 
-![Version](https://img.shields.io/badge/version-2.5.30-blue.svg)
+![Version](https://img.shields.io/badge/version-2.5.31-blue.svg)
 ![Low Latency](https://img.shields.io/badge/Latency-Low-green.svg)
 ![SDK](https://img.shields.io/badge/SDK-DIRETTA::Sync-orange.svg)
 ![Audirvana](https://img.shields.io/badge/Audirvana-Compatible-green.svg)
 
 ---
 
-## What's New in v2.5.30
+## What's New in v2.5.31
 
-**Fix: the CPU tuner could isolate every core on SMT machines** (PR #102, reported by Bertrand/renesenses).
+**Fix: Pause then Play skipped forward.**
 
-- When CPU 0's hyperthread sibling was listed as a range (`0-1`) rather than comma-separated (`0,8`), the tuner's housekeeping-core detection missed it entirely, so `isolcpus` ended up covering the whole machine instead of leaving the renderer its dedicated cores. Machines already tuned with the wrong list: `sudo ./diretta-renderer-tuner.sh revert`, then `apply`, then reboot.
+- On pause, the renderer emptied its buffer, so playback resumed a little further on (a fraction of a second for local files, up to about 2 s for streaming services). It now resumes exactly where it was paused, with a short fade-in.
 
 See [CHANGELOG.md](CHANGELOG.md) for details.
 
@@ -27,6 +27,7 @@ See [CHANGELOG.md](CHANGELOG.md) for details.
 
 | Version | Highlights |
 |---------|-----------|
+| **v2.5.30** | Fix: the CPU tuner could isolate every core on SMT machines (PR #102, Bertrand/renesenses) |
 | **v2.5.29** | Fix: `Stop` could hang for up to ~28 seconds if the next track's gapless preload was stalled (PR #101, kstirman) |
 | **v2.5.28** | Fix: the end of a track was cut off when the next track had a different format |
 | **v2.5.27** | Fix: core dump on Diretta Host SDK 160 during close/shutdown (SwissMountainsBear/Pierre) |
