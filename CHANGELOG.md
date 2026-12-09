@@ -1,6 +1,6 @@
 # Changelog
 
-## [2.5.31] - unreleased
+## [2.5.31] - 2026-12-09
 
 ### Fixed
 - **Pause then Play skipped forward by the buffered audio.** `pausePlayback()` played the fade-out and then emptied the ring, and `resumePlayback()` emptied it again: everything buffered after the pause point was never played (the ring is kept between 30% and 70% full, so roughly 0.15–0.35 s for local playback, up to about 2 s for remote streams, more with a larger `--pcm-buffer-seconds`). The ring was emptied so that a late SDK callback could not replay music at full level after the shutdown silence. The pause now keeps the ring: once the 10 ms fade-out has gone out, `m_paused` is set before `stop()`, and `getNewStream()` holds silence without popping whenever `m_paused` is set, which covers that late-callback window. Resume keeps the ring, re-arms the prefill only if it no longer covers it, and fades back in. `flushForSeek()` now drops the ring when called while paused (it used to return early, harmless only because the pause had already emptied it), so a seek during a pause doesn't replay the old position. Same fix as slim2diretta v1.4.37 (reported there by Viking). Verified: clean build, `make test` unaffected (only the known flaky `test_memcpy_audio_fixed_timing_variance`). Not yet verified on hardware.
