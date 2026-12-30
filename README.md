@@ -1,4 +1,4 @@
-# Diretta UPnP Renderer v2.5.31
+# Diretta UPnP Renderer v2.5.32
 
 **The world's first native UPnP/DLNA renderer with Diretta protocol support - Low-Latency Edition**
 
@@ -8,18 +8,18 @@
 
 ---
 
-![Version](https://img.shields.io/badge/version-2.5.31-blue.svg)
+![Version](https://img.shields.io/badge/version-2.5.32-blue.svg)
 ![Low Latency](https://img.shields.io/badge/Latency-Low-green.svg)
 ![SDK](https://img.shields.io/badge/SDK-DIRETTA::Sync-orange.svg)
 ![Audirvana](https://img.shields.io/badge/Audirvana-Compatible-green.svg)
 
 ---
 
-## What's New in v2.5.31
+## What's New in v2.5.32
 
-**Fix: Pause then Play skipped forward.**
+**Fix: a rare race between audio playback and a ring buffer reconfiguration** (issue #103/PR #104, carlosqwqqwq).
 
-- On pause, the renderer emptied its buffer, so playback resumed a little further on (a fraction of a second for local files, up to about 2 s for streaming services). It now resumes exactly where it was paused, with a short fade-in.
+- The handshake that keeps audio reads and a ring buffer resize/clear from overlapping used an atomic ordering that doesn't fully prevent both sides from believing they have exclusive access at once, on every CPU architecture this renderer targets. Reproduced directly (12–169 violations per 2 s under contention) and fixed by using the stricter ordering (`seq_cst`) the handshake needed. The race window opens on every format change (PCM↔DSD, rate change, pause/resume) — not a rare corner case.
 
 See [CHANGELOG.md](CHANGELOG.md) for details.
 
@@ -27,6 +27,7 @@ See [CHANGELOG.md](CHANGELOG.md) for details.
 
 | Version | Highlights |
 |---------|-----------|
+| **v2.5.31** | Fix: Pause then Play skipped forward by the buffered audio |
 | **v2.5.30** | Fix: the CPU tuner could isolate every core on SMT machines (PR #102, Bertrand/renesenses) |
 | **v2.5.29** | Fix: `Stop` could hang for up to ~28 seconds if the next track's gapless preload was stalled (PR #101, kstirman) |
 | **v2.5.28** | Fix: the end of a track was cut off when the next track had a different format |

@@ -1,5 +1,10 @@
 # Changelog
 
+## [2.5.32] - 2026-12-30
+
+### Fixed
+- **`RingAccessGuard`/`beginReconfigure()` handshake could let an audio read and a ring resize/clear run concurrently** (issue #103/PR #104, carlosqwqqwq). Both sides announce intent by writing their own atomic and then reading the other's (`RingAccessGuard`'s `users_.fetch_add()` then re-checking `reconfiguring`; `beginReconfigure()`'s `m_reconfiguring.store(true)` then spinning on `m_ringUsers`) — a Dekker-style pattern that `acquire`/`release` alone does not protect against StoreLoad reordering on x86-64 TSO, ARM64 or RISC-V: each side can observe the other's pre-write state and believe it has exclusive access at the same time. Fixed by raising both sides of the handshake to `memory_order_seq_cst` (the other three operations in the protocol — the fast-path early check, the bail-out decrement, and the destructor's decrement — don't carry the exclusion guarantee and are correctly left alone). Reproduced directly: an isolated extraction of the exact pattern showed 12–169 real violations per 2-second run under contention on real x86-64 hardware with the old orderings, zero across multiple runs with the fix; independently confirmed under ThreadSanitizer. `beginReconfigure()` runs on every format change (PCM↔DSD, rate change, pause/resume), not just rarely, so the window was realistically exercised in normal use, with a concurrent ring resize as the plausible consequence rather than just an occasional wrong sample. Verified: clean build, `make test` 37/0.
+
 ## [2.5.31] - 2026-12-09
 
 ### Fixed
